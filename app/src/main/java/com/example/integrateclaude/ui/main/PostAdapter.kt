@@ -1,12 +1,12 @@
-package com.example.integrateclaude.view
+package com.example.integrateclaude.ui.main
 
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
+import com.example.integrateclaude.data.model.Post
 import com.example.integrateclaude.databinding.ItemPostBinding
-import com.example.integrateclaude.model.Post
 
 /**
  * RecyclerView Adapter for displaying a list of Posts.

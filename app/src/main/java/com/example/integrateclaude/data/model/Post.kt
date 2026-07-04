@@ -1,4 +1,4 @@
-package com.example.integrateclaude.model
+package com.example.integrateclaude.data.model
 
 import com.google.gson.annotations.SerializedName
 

@@ -1,5 +1,6 @@
-package com.example.integrateclaude.model
+package com.example.integrateclaude.data.api
 
+import com.example.integrateclaude.data.model.Post
 import retrofit2.http.GET
 
 /**
