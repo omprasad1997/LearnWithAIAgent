@@ -211,4 +211,66 @@ class MainViewModelTest {
 
         viewModel.postsState.removeObserver(observer)
     }
+
+    @Test
+    fun refreshPosts_successfulResponse_updatesDataAndAppliesExistingFilter() = runTest {
+        // Arrange
+        `when`(repository.getPosts()).thenReturn(samplePosts)
+        viewModel.fetchPosts()
+        advanceUntilIdle()
+        
+        // Set a filter
+        viewModel.filterPosts("Android")
+        advanceUntilIdle()
+
+        val newPosts = listOf(
+            Post(1, 1, "Android Development Refreshed", "New content"),
+            Post(1, 4, "Something else", "Other content")
+        )
+        `when`(repository.getPosts()).thenReturn(newPosts)
+        viewModel.postsState.observeForever(observer)
+        clearInvocations(observer)
+
+        // Act
+        viewModel.refreshPosts()
+        
+        // Assert: Resource.Loading should NOT be emitted for refresh
+        verify(observer, never()).onChanged(Resource.Loading)
+        
+        advanceUntilIdle()
+
+        // Assert: Success emitted with filtered new data (matches "Android")
+        val captor = argumentCaptor<Resource<List<Post>>>()
+        verify(observer).onChanged(captor.capture())
+        val result = captor.lastValue as Resource.Success
+        assertEquals(1, result.data.size)
+        assertEquals("Android Development Refreshed", result.data[0].title)
+
+        viewModel.postsState.removeObserver(observer)
+    }
+
+    @Test
+    fun refreshPosts_errorResponse_emitsError() = runTest {
+        // Arrange
+        `when`(repository.getPosts()).thenReturn(samplePosts)
+        viewModel.fetchPosts()
+        advanceUntilIdle()
+
+        val errorMessage = "Refresh Failed"
+        `when`(repository.getPosts()).thenThrow(RuntimeException(errorMessage))
+        viewModel.postsState.observeForever(observer)
+        clearInvocations(observer)
+
+        // Act
+        viewModel.refreshPosts()
+        advanceUntilIdle()
+
+        // Assert
+        val captor = argumentCaptor<Resource<List<Post>>>()
+        verify(observer).onChanged(captor.capture())
+        assertTrue(captor.lastValue is Resource.Error)
+        assertEquals(errorMessage, (captor.lastValue as Resource.Error).message)
+
+        viewModel.postsState.removeObserver(observer)
+    }
 }

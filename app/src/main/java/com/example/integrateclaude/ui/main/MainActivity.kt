@@ -36,6 +36,7 @@ class MainActivity : AppCompatActivity() {
         setupRecyclerView()
         setupListeners()
         setupSearch()
+        setupSwipeRefresh()
         observeViewModel()
 
         // Initial data fetch
@@ -57,6 +58,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupSwipeRefresh() {
+        binding.swipeRefreshLayout.setOnRefreshListener {
+            viewModel.refreshPosts()
+        }
+    }
+
     private fun setupSearch() {
         binding.searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
             override fun onQueryTextSubmit(query: String?): Boolean {
@@ -75,6 +82,9 @@ class MainActivity : AppCompatActivity() {
      */
     private fun observeViewModel() {
         viewModel.postsState.observe(this) { resource ->
+            // Stop refresh indicator if it was active
+            binding.swipeRefreshLayout.isRefreshing = false
+
             when (resource) {
                 is Resource.Loading -> {
                     showLoading()
@@ -94,10 +104,18 @@ class MainActivity : AppCompatActivity() {
                 }
                 is Resource.Error -> {
                     hideLoading()
-                    binding.recyclerViewPosts.visibility = View.GONE
-                    binding.textViewNoResults.visibility = View.GONE
-                    binding.errorContainer.visibility = View.VISIBLE
-                    binding.textViewError.text = resource.message
+                    // If we already have data, don't hide the list, just show a toast or keep the list
+                    // The requirement says "Keep displaying the previously loaded list" on refresh failure.
+                    // If errorContainer is already visible, keep it. If list is visible, keep it.
+                    if (postAdapter.itemCount == 0) {
+                        binding.recyclerViewPosts.visibility = View.GONE
+                        binding.textViewNoResults.visibility = View.GONE
+                        binding.errorContainer.visibility = View.VISIBLE
+                        binding.textViewError.text = resource.message
+                    } else {
+                        // Optionally show a Toast or Snackbar here for refresh errors
+                        android.widget.Toast.makeText(this, resource.message, android.widget.Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }

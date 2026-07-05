@@ -24,17 +24,38 @@ class MainViewModel(private val repository: PostRepository) : ViewModel() {
 
     // Cache the original list for filtering
     private var originalPosts: List<Post> = emptyList()
+    
+    // Store current search query to persist across refreshes
+    private var currentQuery: String? = null
 
     /**
-     * Fetches posts from the repository and updates the UI state.
+     * Fetches posts from the repository for the first time.
      */
     fun fetchPosts() {
-        _postsState.value = Resource.Loading
+        loadPosts(isRefresh = false)
+    }
+
+    /**
+     * Refreshes posts from the repository.
+     */
+    fun refreshPosts() {
+        loadPosts(isRefresh = true)
+    }
+
+    /**
+     * Core logic for loading posts.
+     * @param isRefresh If true, skips the initial Resource.Loading state.
+     */
+    private fun loadPosts(isRefresh: Boolean) {
+        if (!isRefresh) {
+            _postsState.value = Resource.Loading
+        }
         viewModelScope.launch {
             try {
                 val posts = repository.getPosts()
                 originalPosts = posts
-                _postsState.postValue(Resource.Success(posts))
+                // Re-apply current filter to the new data
+                applyFilter()
             } catch (e: Exception) {
                 _postsState.postValue(Resource.Error(e.message ?: "An unknown error occurred"))
             }
@@ -42,20 +63,27 @@ class MainViewModel(private val repository: PostRepository) : ViewModel() {
     }
 
     /**
-     * Filters the original list based on the search query.
-     * Matches title or body (case-insensitive, partial match).
+     * Updates the current search query and applies the filter.
      */
     fun filterPosts(query: String?) {
-        if (query.isNullOrBlank()) {
-            _postsState.value = Resource.Success(originalPosts)
+        currentQuery = query
+        applyFilter()
+    }
+
+    /**
+     * Filters the original list based on [currentQuery].
+     */
+    private fun applyFilter() {
+        if (currentQuery.isNullOrBlank()) {
+            _postsState.postValue(Resource.Success(originalPosts))
             return
         }
 
-        val trimmedQuery = query.trim().lowercase()
+        val trimmedQuery = currentQuery!!.trim().lowercase()
         val filteredList = originalPosts.filter { post ->
             post.title.lowercase().contains(trimmedQuery) ||
                     post.body.lowercase().contains(trimmedQuery)
         }
-        _postsState.value = Resource.Success(filteredList)
+        _postsState.postValue(Resource.Success(filteredList))
     }
 }
