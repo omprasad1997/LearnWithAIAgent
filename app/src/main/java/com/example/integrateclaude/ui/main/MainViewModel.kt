@@ -22,6 +22,9 @@ class MainViewModel(private val repository: PostRepository) : ViewModel() {
     // External LiveData that the View observes
     val postsState: LiveData<Resource<List<Post>>> get() = _postsState
 
+    // Cache the original list for filtering
+    private var originalPosts: List<Post> = emptyList()
+
     /**
      * Fetches posts from the repository and updates the UI state.
      */
@@ -30,10 +33,29 @@ class MainViewModel(private val repository: PostRepository) : ViewModel() {
         viewModelScope.launch {
             try {
                 val posts = repository.getPosts()
+                originalPosts = posts
                 _postsState.postValue(Resource.Success(posts))
             } catch (e: Exception) {
                 _postsState.postValue(Resource.Error(e.message ?: "An unknown error occurred"))
             }
         }
+    }
+
+    /**
+     * Filters the original list based on the search query.
+     * Matches title or body (case-insensitive, partial match).
+     */
+    fun filterPosts(query: String?) {
+        if (query.isNullOrBlank()) {
+            _postsState.value = Resource.Success(originalPosts)
+            return
+        }
+
+        val trimmedQuery = query.trim().lowercase()
+        val filteredList = originalPosts.filter { post ->
+            post.title.lowercase().contains(trimmedQuery) ||
+                    post.body.lowercase().contains(trimmedQuery)
+        }
+        _postsState.value = Resource.Success(filteredList)
     }
 }

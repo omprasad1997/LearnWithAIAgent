@@ -2,9 +2,9 @@ package com.example.integrateclaude.ui.main
 
 import android.os.Bundle
 import android.view.View
-import android.widget.Toast
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SearchView
 import androidx.recyclerview.widget.LinearLayoutManager
 import com.example.integrateclaude.data.api.RetrofitClient
 import com.example.integrateclaude.data.repository.PostRepository
@@ -35,6 +35,7 @@ class MainActivity : AppCompatActivity() {
 
         setupRecyclerView()
         setupListeners()
+        setupSearch()
         observeViewModel()
 
         // Initial data fetch
@@ -56,6 +57,19 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupSearch() {
+        binding.searchView.setOnQueryTextListener(object : SearchView.OnQueryTextListener {
+            override fun onQueryTextSubmit(query: String?): Boolean {
+                return false
+            }
+
+            override fun onQueryTextChange(newText: String?): Boolean {
+                viewModel.filterPosts(newText)
+                return true
+            }
+        })
+    }
+
     /**
      * Observes the LiveData from ViewModel to update UI states.
      */
@@ -67,13 +81,21 @@ class MainActivity : AppCompatActivity() {
                 }
                 is Resource.Success -> {
                     hideLoading()
-                    binding.recyclerViewPosts.visibility = View.VISIBLE
+                    val posts = resource.data
+                    if (posts.isEmpty()) {
+                        binding.recyclerViewPosts.visibility = View.GONE
+                        binding.textViewNoResults.visibility = View.VISIBLE
+                    } else {
+                        binding.recyclerViewPosts.visibility = View.VISIBLE
+                        binding.textViewNoResults.visibility = View.GONE
+                    }
                     binding.errorContainer.visibility = View.GONE
-                    postAdapter.submitList(resource.data)
+                    postAdapter.submitList(posts)
                 }
                 is Resource.Error -> {
                     hideLoading()
                     binding.recyclerViewPosts.visibility = View.GONE
+                    binding.textViewNoResults.visibility = View.GONE
                     binding.errorContainer.visibility = View.VISIBLE
                     binding.textViewError.text = resource.message
                 }
@@ -85,6 +107,7 @@ class MainActivity : AppCompatActivity() {
         binding.progressBar.visibility = View.VISIBLE
         binding.recyclerViewPosts.visibility = View.GONE
         binding.errorContainer.visibility = View.GONE
+        binding.textViewNoResults.visibility = View.GONE
     }
 
     private fun hideLoading() {

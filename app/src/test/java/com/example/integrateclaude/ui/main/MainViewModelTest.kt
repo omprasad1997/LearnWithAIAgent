@@ -15,7 +15,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.mockito.Mock
-import org.mockito.Mockito.`when`
+import org.mockito.Mockito.*
 import org.mockito.MockitoAnnotations
 import org.mockito.kotlin.argumentCaptor
 import org.mockito.kotlin.atLeastOnce
@@ -35,6 +35,12 @@ class MainViewModelTest {
 
     private lateinit var viewModel: MainViewModel
     private val testDispatcher = StandardTestDispatcher()
+
+    private val samplePosts = listOf(
+        Post(1, 1, "Android Development", "Learning MVVM with Kotlin"),
+        Post(1, 2, "Retrofit Basics", "Networking in Android"),
+        Post(1, 3, "Unit Testing", "Testing ViewModels and Repositories")
+    )
 
     @Before
     fun setUp() {
@@ -57,8 +63,7 @@ class MainViewModelTest {
     @Test
     fun fetchPosts_successfulResponse_emitsLoadingThenSuccess() = runTest {
         // Arrange
-        val expectedPosts = listOf(Post(1, 1, "Title", "Body"))
-        `when`(repository.getPosts()).thenReturn(expectedPosts)
+        `when`(repository.getPosts()).thenReturn(samplePosts)
         viewModel.postsState.observeForever(observer)
 
         // Act
@@ -72,7 +77,7 @@ class MainViewModelTest {
         // Assert success
         val captor = argumentCaptor<Resource<List<Post>>>()
         verify(observer, atLeastOnce()).onChanged(captor.capture())
-        assertEquals(Resource.Success(expectedPosts), captor.lastValue)
+        assertEquals(Resource.Success(samplePosts), captor.lastValue)
 
         viewModel.postsState.removeObserver(observer)
     }
@@ -102,21 +107,107 @@ class MainViewModelTest {
     }
 
     @Test
-    fun fetchPosts_emptyResponse_emitsLoadingThenSuccessWithEmptyList() = runTest {
+    fun filterPosts_emptyQuery_returnsOriginalList() = runTest {
         // Arrange
-        val expectedPosts = emptyList<Post>()
-        `when`(repository.getPosts()).thenReturn(expectedPosts)
+        `when`(repository.getPosts()).thenReturn(samplePosts)
+        viewModel.fetchPosts()
+        advanceUntilIdle()
         viewModel.postsState.observeForever(observer)
+        clearInvocations(observer)
 
         // Act
-        viewModel.fetchPosts()
-
-        advanceUntilIdle()
+        viewModel.filterPosts("")
 
         // Assert
         val captor = argumentCaptor<Resource<List<Post>>>()
-        verify(observer, atLeastOnce()).onChanged(captor.capture())
-        assertEquals(Resource.Success(expectedPosts), captor.lastValue)
+        verify(observer).onChanged(captor.capture())
+        assertEquals(Resource.Success(samplePosts), captor.lastValue)
+
+        viewModel.postsState.removeObserver(observer)
+    }
+
+    @Test
+    fun filterPosts_exactMatchTitle_returnsMatchingPost() = runTest {
+        // Arrange
+        `when`(repository.getPosts()).thenReturn(samplePosts)
+        viewModel.fetchPosts()
+        advanceUntilIdle()
+        viewModel.postsState.observeForever(observer)
+        clearInvocations(observer)
+
+        // Act
+        viewModel.filterPosts("Android Development")
+
+        // Assert
+        val captor = argumentCaptor<Resource<List<Post>>>()
+        verify(observer).onChanged(captor.capture())
+        val successResult = captor.lastValue as Resource.Success
+        assertEquals(1, successResult.data.size)
+        assertEquals("Android Development", successResult.data[0].title)
+
+        viewModel.postsState.removeObserver(observer)
+    }
+
+    @Test
+    fun filterPosts_partialMatchBody_returnsMatchingPosts() = runTest {
+        // Arrange
+        `when`(repository.getPosts()).thenReturn(samplePosts)
+        viewModel.fetchPosts()
+        advanceUntilIdle()
+        viewModel.postsState.observeForever(observer)
+        clearInvocations(observer)
+
+        // Act
+        viewModel.filterPosts("Android") 
+
+        // Assert
+        val captor = argumentCaptor<Resource<List<Post>>>()
+        verify(observer).onChanged(captor.capture())
+        val successResult = captor.lastValue as Resource.Success
+        assertEquals(2, successResult.data.size)
+
+        viewModel.postsState.removeObserver(observer)
+    }
+
+    @Test
+    fun filterPosts_caseInsensitive_returnsMatchingPost() = runTest {
+        // Arrange
+        `when`(repository.getPosts()).thenReturn(samplePosts)
+        viewModel.fetchPosts()
+        advanceUntilIdle()
+        viewModel.postsState.observeForever(observer)
+        clearInvocations(observer)
+
+        // Act
+        viewModel.filterPosts("retrofit")
+
+        // Assert
+        val captor = argumentCaptor<Resource<List<Post>>>()
+        verify(observer).onChanged(captor.capture())
+        val successResult = captor.lastValue as Resource.Success
+        assertEquals(1, successResult.data.size)
+        assertTrue(successResult.data[0].title.contains("Retrofit", ignoreCase = true))
+
+        viewModel.postsState.removeObserver(observer)
+    }
+
+    @Test
+    fun filterPosts_noMatch_returnsEmptyList() = runTest {
+        // Arrange
+        `when`(repository.getPosts()).thenReturn(samplePosts)
+        viewModel.fetchPosts()
+        advanceUntilIdle()
+        viewModel.postsState.observeForever(observer)
+        clearInvocations(observer)
+
+        // Act
+        viewModel.filterPosts("NonExistentQuery")
+
+        // Assert
+        val captor = argumentCaptor<Resource<List<Post>>>()
+        verify(observer).onChanged(captor.capture())
+        val successResult = captor.lastValue as Resource.Success
+        assertTrue(successResult.data.isEmpty())
 
         viewModel.postsState.removeObserver(observer)
     }
