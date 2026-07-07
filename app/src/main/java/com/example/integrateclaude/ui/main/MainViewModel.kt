@@ -3,87 +3,47 @@ package com.example.integrateclaude.ui.main
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.asLiveData
+import androidx.lifecycle.switchMap
 import androidx.lifecycle.viewModelScope
+import androidx.paging.PagingData
+import androidx.paging.cachedIn
 import com.example.integrateclaude.data.model.Post
 import com.example.integrateclaude.data.repository.PostRepository
-import com.example.integrateclaude.utils.Resource
-import kotlinx.coroutines.launch
 
 /**
- * ViewModel class in MVVM.
- * It communicates with the Repository to fetch data and exposes it to the View via LiveData.
- * It survives configuration changes like screen rotations.
+ * ViewModel class in MVVM using Paging 3.
+ * Manages the search query and exposes paginated post data.
  */
 class MainViewModel(private val repository: PostRepository) : ViewModel() {
 
-    // Internal MutableLiveData to update state
-    private val _postsState = MutableLiveData<Resource<List<Post>>>()
-    
-    // External LiveData that the View observes
-    val postsState: LiveData<Resource<List<Post>>> get() = _postsState
-
-    // Cache the original list for filtering
-    private var originalPosts: List<Post> = emptyList()
-    
-    // Store current search query to persist across refreshes
-    private var currentQuery: String? = null
+    private val currentQuery = MutableLiveData<String?>(null)
 
     /**
-     * Fetches posts from the repository for the first time.
+     * Exposes a LiveData of PagingData.
+     * switchMap is used to react to query changes by creating a new Pager.
+     * cachedIn(viewModelScope) persists the paging state during configuration changes.
      */
-    fun fetchPosts() {
-        loadPosts(isRefresh = false)
+    val posts: LiveData<PagingData<Post>> = currentQuery.switchMap { query ->
+        repository.getPosts(query)
+            .cachedIn(viewModelScope)
+            .asLiveData()
     }
 
     /**
-     * Refreshes posts from the repository.
+     * Updates the search query. This triggers a new data load via switchMap.
      */
-    fun refreshPosts() {
-        loadPosts(isRefresh = true)
-    }
-
-    /**
-     * Core logic for loading posts.
-     * @param isRefresh If true, skips the initial Resource.Loading state.
-     */
-    private fun loadPosts(isRefresh: Boolean) {
-        if (!isRefresh) {
-            _postsState.value = Resource.Loading
-        }
-        viewModelScope.launch {
-            try {
-                val posts = repository.getPosts()
-                originalPosts = posts
-                // Re-apply current filter to the new data
-                applyFilter()
-            } catch (e: Exception) {
-                _postsState.postValue(Resource.Error(e.message ?: "An unknown error occurred"))
-            }
+    fun searchPosts(query: String?) {
+        val trimmedQuery = if (query.isNullOrBlank()) null else query.trim()
+        if (currentQuery.value != trimmedQuery) {
+            currentQuery.value = trimmedQuery
         }
     }
 
     /**
-     * Updates the current search query and applies the filter.
+     * Triggers a refresh of the current query.
      */
-    fun filterPosts(query: String?) {
-        currentQuery = query
-        applyFilter()
-    }
-
-    /**
-     * Filters the original list based on [currentQuery].
-     */
-    private fun applyFilter() {
-        if (currentQuery.isNullOrBlank()) {
-            _postsState.postValue(Resource.Success(originalPosts))
-            return
-        }
-
-        val trimmedQuery = currentQuery!!.trim().lowercase()
-        val filteredList = originalPosts.filter { post ->
-            post.title.lowercase().contains(trimmedQuery) ||
-                    post.body.lowercase().contains(trimmedQuery)
-        }
-        _postsState.postValue(Resource.Success(filteredList))
+    fun refresh() {
+        currentQuery.value = currentQuery.value
     }
 }
